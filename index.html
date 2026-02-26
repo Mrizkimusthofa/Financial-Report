@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Finance Tracker - Modern</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --secondary: #10b981;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', -apple-system, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .app-container {
+            width: 100%;
+            max-width: 500px;
+            background: var(--card);
+            padding: 2rem;
+            border-radius: 24px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+
+        header h1 {
+            font-size: 1.5rem;
+            text-align: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .summary-card {
+            background: linear-gradient(135deg, var(--primary), #7c3aed);
+            color: white;
+            padding: 1.5rem;
+            border-radius: 16px;
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        .summary-card p { opacity: 0.9; font-size: 0.9rem; }
+        .summary-card h2 { font-size: 2rem; margin-top: 5px; }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 2rem;
+        }
+
+        input, select {
+            padding: 12px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            outline: none;
+            transition: 0.3s;
+        }
+
+        input:focus { border-color: var(--primary); }
+
+        .btn-add {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 14px;
+            border-radius: 10px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .btn-add:hover { background-color: #4338ca; }
+
+        canvas { margin-bottom: 2rem; }
+
+        .history-list {
+            list-style: none;
+            max-height: 250px;
+            overflow-y: auto;
+        }
+
+        .item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .item-info b { display: block; font-size: 1rem; }
+        .item-info small { color: #64748b; }
+        .item-amount { font-weight: 600; color: #ef4444; }
+
+        .btn-clear {
+            background: none;
+            border: none;
+            color: #94a3b8;
+            font-size: 0.8rem;
+            cursor: pointer;
+            margin-top: 10px;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <header>
+        <h1>Kalkulator Pengeluaran</h1>
+    </header>
+
+    <div class="summary-card">
+        <p>Total Pengeluaran</p>
+        <h2 id="total-display">Rp 0</h2>
+    </div>
+
+    <canvas id="expenseChart" width="400" height="200"></canvas>
+
+    <div class="input-group">
+        <input type="text" id="desc" placeholder="Keterangan (e.g. Makan Siang)">
+        <input type="number" id="amount" placeholder="Nominal (Rp)">
+        <select id="category">
+            <option value="Makanan">Makanan</option>
+            <option value="Transportasi">Transportasi</option>
+            <option value="Hiburan">Hiburan</option>
+            <option value="Tagihan">Tagihan</option>
+        </select>
+        <button class="btn-add" onclick="addExpense()">Tambah Pengeluaran</button>
+    </div>
+
+    <h3>Riwayat</h3>
+    <ul class="history-list" id="history-list"></ul>
+    <button class="btn-clear" onclick="clearData()">Hapus Semua Data</button>
+</div>
+
+<script>
+    let expenses = JSON.parse(localStorage.getItem('expenses')) || [];
+    let myChart;
+
+    function initChart() {
+        const ctx = document.getElementById('expenseChart').getContext('2d');
+        myChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Makanan', 'Transportasi', 'Hiburan', 'Tagihan'],
+                datasets: [{
+                    data: [0, 0, 0, 0],
+                    backgroundColor: ['#f87171', '#60a5fa', '#fbbf24', '#34d399'],
+                    borderWidth: 0
+                }]
+            },
+            options: { plugins: { legend: { position: 'bottom' } } }
+        });
+        updateUI();
+    }
+
+    function addExpense() {
+        const desc = document.getElementById('desc').value;
+        const amount = parseInt(document.getElementById('amount').value);
+        const category = document.getElementById('category').value;
+
+        if (!desc || !amount) return alert("Mohon isi data dengan benar");
+
+        expenses.push({ desc, amount, category, id: Date.now() });
+        saveAndRefresh();
+        
+        // Reset input
+        document.getElementById('desc').value = '';
+        document.getElementById('amount').value = '';
+    }
+
+    function updateUI() {
+        const list = document.getElementById('history-list');
+        const totalDisplay = document.getElementById('total-display');
+        list.innerHTML = '';
+        
+        let total = 0;
+        let catTotals = { Makanan: 0, Transportasi: 0, Hiburan: 0, Tagihan: 0 };
+
+        expenses.forEach(item => {
+            total += item.amount;
+            catTotals[item.category] += item.amount;
+
+            const li = document.createElement('li');
+            li.className = 'item';
+            li.innerHTML = `
+                <div class="item-info">
+                    <b>${item.desc}</b>
+                    <small>${item.category}</small>
+                </div>
+                <div class="item-amount">- Rp ${item.amount.toLocaleString('id-ID')}</div>
+            `;
+            list.appendChild(li);
+        });
+
+        totalDisplay.innerText = `Rp ${total.toLocaleString('id-ID')}`;
+        
+        // Update Grafik
+        myChart.data.datasets[0].data = Object.values(catTotals);
+        myChart.update();
+    }
+
+    function saveAndRefresh() {
+        localStorage.setItem('expenses', JSON.stringify(expenses));
+        updateUI();
+    }
+
+    function clearData() {
+        if(confirm("Hapus semua riwayat?")) {
+            expenses = [];
+            saveAndRefresh();
+        }
+    }
+
+    // Jalankan inisialisasi saat pertama kali dibuka
+    window.onload = initChart;
+</script>
+
+</body>
+</html>
